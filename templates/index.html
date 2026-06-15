@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🦐 A股龙头股主力资金分析</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #0f1923; color: #e0e6ed; min-height: 100vh; }
+  
+  /* Header */
+  .header { background: linear-gradient(135deg, #1a2a3a, #0f1923); border-bottom: 1px solid #2a3a4a; padding: 20px 24px; }
+  .header h1 { font-size: 24px; font-weight: 700; }
+  .header h1 span { color: #ff6b35; }
+  .header .subtitle { font-size: 13px; color: #8899aa; margin-top: 4px; }
+  .header .stats { margin-top: 12px; display: flex; gap: 24px; flex-wrap: wrap; }
+  .header .stat-item { font-size: 13px; color: #8899aa; }
+  .header .stat-item strong { color: #e0e6ed; font-size: 15px; }
+  
+  /* Tabs */
+  .tabs { display: flex; border-bottom: 1px solid #2a3a4a; background: #15202b; padding: 0 24px; }
+  .tab { padding: 14px 24px; cursor: pointer; font-size: 14px; font-weight: 500; color: #8899aa; border-bottom: 2px solid transparent; transition: all .2s; }
+  .tab:hover { color: #e0e6ed; }
+  .tab.active { color: #ff6b35; border-bottom-color: #ff6b35; }
+  .tab .badge { background: #ff6b35; color: #fff; border-radius: 10px; padding: 1px 8px; font-size: 11px; margin-left: 6px; }
+  
+  /* Main */
+  .main { padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+  
+  /* Table */
+  .stock-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  .stock-table th { text-align: left; padding: 10px 12px; border-bottom: 2px solid #2a3a4a; color: #8899aa; font-weight: 600; font-size: 12px; white-space: nowrap; cursor: pointer; user-select: none; }
+  .stock-table th:hover { color: #e0e6ed; }
+  .stock-table th .sort-arrow { margin-left: 4px; opacity: 0.4; }
+  .stock-table th.active .sort-arrow { opacity: 1; color: #ff6b35; }
+  .stock-table td { padding: 10px 12px; border-bottom: 1px solid #1e2d3a; }
+  .stock-table tr:hover td { background: rgba(255,107,53,0.05); }
+  .stock-table .industry-tag { background: #1e2d3a; color: #8899aa; padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+  .stock-table .rank-star { color: #ff6b35; }
+  .stock-table .price-up { color: #e74c3c; }
+  .stock-table .price-down { color: #2ecc71; }
+  .stock-table .positive { color: #e74c3c; font-weight: 600; }
+  .stock-table .negative { color: #2ecc71; }
+  .stock-table .badge-ok { background: rgba(231,76,60,0.15); color: #e74c3c; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .stock-table .badge-warn { background: rgba(255,193,7,0.15); color: #ffc107; padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+  .stock-table .badge-none { background: rgba(100,100,100,0.15); color: #8899aa; padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+  .stock-table .clickable { cursor: pointer; color: #5dade2; }
+  .stock-table .clickable:hover { text-decoration: underline; }
+  
+  /* Controls */
+  .controls { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  .controls select, .controls input { background: #1e2d3a; border: 1px solid #2a3a4a; color: #e0e6ed; padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+  .controls select:focus, .controls input:focus { outline: none; border-color: #ff6b35; }
+  .btn { padding: 8px 20px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; transition: all .2s; }
+  .btn-primary { background: #ff6b35; color: #fff; }
+  .btn-primary:hover { background: #e85d2a; }
+  .btn-primary:disabled { background: #5a4a3a; color: #8899aa; cursor: not-allowed; }
+  .btn-secondary { background: #1e2d3a; color: #e0e6ed; border: 1px solid #2a3a4a; }
+  .btn-secondary:hover { background: #2a3a4a; }
+  
+  /* Progress bar */
+  .progress-bar { height: 4px; background: #1e2d3a; border-radius: 2px; margin: 12px 0; overflow: hidden; }
+  .progress-bar .fill { height: 100%; background: linear-gradient(90deg, #ff6b35, #ff9a56); border-radius: 2px; transition: width .3s ease; width: 0%; }
+  
+  /* Detail panel */
+  .detail-panel { display: none; position: fixed; top: 0; right: 0; width: 520px; height: 100%; background: #15202b; border-left: 1px solid #2a3a4a; z-index: 100; overflow-y: auto; box-shadow: -4px 0 20px rgba(0,0,0,0.5); }
+  .detail-panel.open { display: block; }
+  .detail-panel .close-btn { position: absolute; top: 16px; right: 16px; background: none; border: none; color: #8899aa; font-size: 24px; cursor: pointer; }
+  .detail-panel .close-btn:hover { color: #e0e6ed; }
+  .detail-header { padding: 24px; border-bottom: 1px solid #2a3a4a; }
+  .detail-header h2 { font-size: 20px; }
+  .detail-header .sub { color: #8899aa; font-size: 13px; margin-top: 4px; }
+  .detail-body { padding: 20px 24px; }
+  .detail-body .section-title { font-size: 14px; font-weight: 600; color: #8899aa; margin: 20px 0 12px; }
+  .detail-body .section-title:first-child { margin-top: 0; }
+  
+  /* Fund flow bar */
+  .flow-bar { margin: 8px 0; }
+  .flow-bar .label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+  .flow-bar .bar-track { height: 6px; background: #1e2d3a; border-radius: 3px; overflow: hidden; }
+  .flow-bar .bar-fill-buy { height: 100%; background: #e74c3c; border-radius: 3px; float: left; }
+  .flow-bar .bar-fill-sell { height: 100%; background: #2ecc71; border-radius: 3px; float: right; }
+  
+  /* Mini chart */
+  .mini-chart { display: flex; align-items: flex-end; gap: 3px; height: 40px; margin: 8px 0; }
+  .mini-chart .bar { width: 100%; border-radius: 2px; min-height: 2px; }
+  .mini-chart .bar.up { background: #e74c3c; }
+  .mini-chart .bar.down { background: #2ecc71; }
+  
+  /* Responsive */
+  @media (max-width: 768px) {
+    .detail-panel { width: 100%; }
+    .stock-table { font-size: 12px; }
+    .controls { flex-direction: column; align-items: stretch; }
+  }
+  
+  /* Loading spinner */
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #8899aa; border-top-color: #ff6b35; border-radius: 50%; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  
+  /* Status bar */
+  .status-bar { display: flex; gap: 16px; align-items: center; padding: 8px 0; font-size: 13px; color: #8899aa; }
+  
+  .flow-detail-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #1a2a3a; border-radius: 6px; margin-bottom: 6px; }
+  .flow-detail-item .amount { font-weight: 600; }
+  .flow-detail-item .date { color: #8899aa; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>🦐 <span>A股</span>龙头股主力资金分析</h1>
+  <div class="subtitle">基于通达信逐笔成交大单统计 · 数据仅供参考</div>
+  <div class="stats">
+    <span class="stat-item">股票总数: <strong id="totalStocks">0</strong></span>
+    <span class="stat-item">涵盖行业: <strong>27</strong></span>
+    <span class="stat-item">数据源: <strong>🥇TDX + 🥈腾讯 + 🥉搜狐</strong></span>
+    <span class="stat-item" id="dataSourceIndicator">当前: 未加载</span>
+    <span class="stat-item" id="updateTime">更新时间: --</span>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('list')">📋 全部自选</div>
+  <div class="tab" onclick="switchTab('selected')">🎯 主力精选 <span class="badge" id="selectedCount">0</span></div>
+</div>
+
+<div class="main">
+  <div class="controls">
+    <button class="btn btn-primary" id="analyzeBtn" onclick="startAnalysis()">
+      🚀 开始分析
+    </button>
+    <button class="btn btn-secondary" onclick="fetchQuotes()">🔄 刷新行情</button>
+    <button class="btn btn-secondary" id="rerankBtn" onclick="rerankLeaders(this)">🏆 刷新龙头排名</button>
+    <select id="industryFilter" onchange="applyFilter()">
+      <option value="">全部行业</option>
+    </select>
+    <select id="sortSelect" onchange="applyFilter()">
+      <option value="avg_main_net">按日均主力净流入</option>
+      <option value="consecutive">按连续天数</option>
+      <option value="total_main_net">按总净流入</option>
+      <option value="pct_chg">按涨跌幅</option>
+      <option value="total_mv">按总市值</option>
+    </select>
+  </div>
+  
+  <div class="progress-bar" id="progressBar" style="display:none"><div class="fill" id="progressFill"></div></div>
+  <div class="status-bar" id="statusBar"></div>
+  <div class="status-bar" id="rerankStatus" style="display:none;"></div>
+  
+  <div id="tabList">
+    <table class="stock-table">
+      <thead>
+        <tr>
+          <th style="width:30px">#</th>
+          <th>代码</th>
+          <th>名称</th>
+          <th>行业</th>
+          <th>最新价</th>
+          <th>涨跌幅</th>
+          <th>总市值(亿)</th>
+          <th>主力净流入</th>
+          <th>连续天数</th>
+          <th>状态</th>
+          <th style="font-size:11px;">来源</th>
+        </tr>
+      </thead>
+      <tbody id="stockTableBody">
+        <tr><td colspan="10" style="text-align:center; padding:40px; color:#8899aa;"><span class="spinner"></span> 加载中...</td></tr>
+      </tbody>
+    </table>
+  </div>
+  
+  <div id="tabSelected" style="display:none">
+    <table class="stock-table">
+      <thead>
+        <tr>
+          <th style="width:30px">#</th>
+          <th>代码</th>
+          <th>名称</th>
+          <th>行业</th>
+          <th>最新价</th>
+          <th>涨跌幅</th>
+          <th>日均净流入</th>
+          <th>连续天数</th>
+          <th>近5日资金流向</th>
+          <th style="font-size:11px;">来源</th>
+        </tr>
+      </thead>
+      <tbody id="selectedTableBody">
+        <tr><td colspan="9" style="text-align:center; padding:40px; color:#8899aa;">运行分析后显示结果</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Detail Panel -->
+<div class="detail-panel" id="detailPanel">
+  <button class="close-btn" onclick="closeDetail()">✕</button>
+  <div class="detail-header">
+    <h2 id="detailName"></h2>
+    <div class="sub" id="detailSub"></div>
+  </div>
+  <div class="detail-body" id="detailBody">
+    <div style="text-align:center; padding:40px; color:#8899aa;"><span class="spinner"></span> 加载中...</div>
+  </div>
+</div>
+
+<script>
+// ========== State ==========
+const STOCKS = {{ stocks|tojson }};
+let analysisResults = null;
+let currentTab = 'list';
+
+// ========== Init ==========
+let rerankHistory = null;
+document.getElementById('totalStocks').textContent = STOCKS.length;
+
+// Build industry filter
+const industries = [...new Set(STOCKS.map(s => s.industry))];
+const filter = document.getElementById('industryFilter');
+industries.forEach(ind => {
+  const opt = document.createElement('option');
+  opt.value = ind;
+  opt.textContent = ind;
+  filter.appendChild(opt);
+});
+
+// Load quotes on init
+fetchQuotes();
+
+// ========== Tabs ==========
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tabList').style.display = tab === 'list' ? 'block' : 'none';
+  document.getElementById('tabSelected').style.display = tab === 'selected' ? 'block' : 'none';
+  document.querySelectorAll('.tab')[tab === 'list' ? 0 : 1].classList.add('active');
+}
+
+// ========== 刷新龙头排名 ==========
+function rerankLeaders(btn) {
+  const origText = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 排名中...';
+
+  const statusEl = document.getElementById('rerankStatus');
+  statusEl.style.display = 'block';
+  statusEl.innerHTML = '<span class="spinner"></span> 按总市值重排各行业 Top 3...';
+
+  fetch('/api/rerank_leaders')
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        statusEl.innerHTML = '❌ ' + data.error;
+        btn.disabled = false;
+        btn.innerHTML = origText;
+        return;
+      }
+
+      // 替换 STOCKS 并记录重排历史
+      rerankHistory = { before: [...STOCKS], after: data.stocks };
+      STOCKS.length = 0;
+      data.stocks.forEach(s => STOCKS.push(s));
+
+      document.getElementById('totalStocks').textContent = STOCKS.length;
+
+      // 显示变动情况
+      const changes = data.changes || [];
+      if (changes.length > 0) {
+        let msgs = changes.map(c => `${c.name}(${c.industry}): #${c.old} → #${c.new}`);
+        statusEl.innerHTML = `✅ 排名已刷新！${changes.length}只排名变动<br><span style="font-size:11px;color:#8899aa;">${msgs.join(' · ')}</span>`;
+      } else {
+        statusEl.innerHTML = '✅ 排名已刷新！龙头排名无变化（当前排行即市值顺序）';
+      }
+
+      // 自动消隐提示
+      setTimeout(() => { statusEl.style.display = 'none'; }, 8000);
+
+      // 重新获取行情并渲染
+      fetchQuotes();
+
+      btn.disabled = false;
+      btn.innerHTML = origText;
+    })
+    .catch(err => {
+      statusEl.innerHTML = '❌ 重排失败: ' + err.message;
+      btn.disabled = false;
+      btn.innerHTML = origText;
+    });
+}
+
+// ========== Quotes ==========
+function fetchQuotes() {
+  fetch('/api/quotes')
+    .then(r => r.json())
+    .then(data => {
+      renderTable(data.quotes);
+      document.getElementById('updateTime').textContent = '更新时间: ' + data.time;
+      document.getElementById('dataSourceIndicator').textContent = '行情源: ' + (data.source || '未知');
+      if (analysisResults) {
+        renderSelectedTable();
+      }
+    });
+}
+
+// ========== Render ==========
+function renderTable(quotes) {
+  const tbody = document.getElementById('stockTableBody');
+  
+  const qMap = {};
+  quotes.forEach(q => { qMap[q.code] = q; });
+  
+  // Build old-rank lookup if reranked
+  const oldRankMap = {};
+  if (rerankHistory) {
+    rerankHistory.before.forEach(s => { oldRankMap[s.code] = s.rank; });
+  }
+  
+  let html = '';
+  STOCKS.forEach((stock, i) => {
+    const q = qMap[stock.code] || {};
+    const price = q.price || '-';
+    const pct = q.pct_chg;
+    const pctStr = pct != null ? (pct > 0 ? '+' + pct.toFixed(2) : pct.toFixed(2)) : '-';
+    const pctClass = pct > 0 ? 'price-up' : pct < 0 ? 'price-down' : '';
+    const mv = q.total_mv ? (q.total_mv / 1e8).toFixed(1) : '-';
+    const rankStar = stock.rank === 1 ? '<span class="rank-star">★</span>' : '';
+    
+    // 排名变动标记
+    const oldRank = oldRankMap[stock.code];
+    let rankChangeHtml = '';
+    if (oldRank && oldRank !== stock.rank) {
+      const arrow = stock.rank < oldRank ? '⬆' : '⬇';
+      rankChangeHtml = `<span style="font-size:10px;margin-left:4px;${stock.rank < oldRank ? 'color:#e74c3c;' : 'color:#2ecc71;'}">${arrow}${oldRank}→${stock.rank}</span>`;
+    }
+    
+    html += `<tr>
+      <td>${i + 1}${rankChangeHtml}</td>
+      <td>${stock.code}</td>
+      <td class="clickable" onclick="openDetail('${stock.code}')">${stock.name} ${rankStar}</td>
+      <td><span class="industry-tag">${stock.industry}</span></td>
+      <td class="${pctClass}">${price}</td>
+      <td class="${pctClass}">${pctStr}%</td>
+      <td>${mv}</td>
+      <td id="flow-${stock.code}">-</td>
+      <td id="cons-${stock.code}">-</td>
+      <td id="badge-${stock.code}"><span class="badge-none">待分析</span></td>
+      <td style="font-size:10px;color:#667;">${q._source || '-'}</td>
+    </tr>`;
+  });
+  
+  tbody.innerHTML = html;
+}
+
+function renderSelectedTable() {
+  const tbody = document.getElementById('selectedTableBody');
+  const minDays = 3;
+  
+  // Filter by consecutive days >= 3
+  let selected = analysisResults.filter(r => r.main_positive);
+  if (!selected.length) {
+    // Show top 10 with positive inflow
+    selected = analysisResults.filter(r => r.avg_main_net > 0).slice(0, 10);
+  }
+  
+  document.getElementById('selectedCount').textContent = analysisResults.filter(r => r.consecutive_days >= minDays).length;
+  
+  let html = '';
+  selected.forEach((r, i) => {
+    const pct = r.pct_chg;
+    const pctClass = pct > 0 ? 'price-up' : pct < 0 ? 'price-down' : '';
+    const pctStr = pct ? (pct > 0 ? '+' + pct.toFixed(2) : pct.toFixed(2)) : '-';
+    
+    const flows = r.recent_flows || [];
+    let flowHtml = '';
+    flows.forEach(f => {
+      const icon = f.net > 0 ? '🟢' : '🔴';
+      flowHtml += `<span style="margin-right:6px;font-size:11px;">${icon}${f.date}:${(f.net/10000).toFixed(0)}万</span>`;
+    });
+    
+    html += `<tr>
+      <td>${i + 1}</td>
+      <td class="clickable" onclick="openDetail('${r.code}')">${r.code}</td>
+      <td class="clickable" onclick="openDetail('${r.code}')"><strong>${r.name}</strong></td>
+      <td><span class="industry-tag">${r.industry}</span></td>
+      <td class="${pctClass}">${r.price || '-'}</td>
+      <td class="${pctClass}">${pctStr}%</td>
+      <td class="${r.avg_main_net > 0 ? 'positive' : 'negative'}">${(r.avg_main_net / 10000).toFixed(0)}万</td>
+      <td><span class="${r.consecutive_days >= 3 ? 'badge-ok' : 'badge-warn'}">${r.consecutive_days}日</span></td>
+      <td style="font-size:11px;">${flowHtml}</td>
+      <td style="font-size:10px;color:#667;">${r.data_sources ? r.data_sources.quote + '/' + r.data_sources.fundflow : '-'}</td>
+    </tr>`;
+  });
+  
+  if (!html) html = '<tr><td colspan="9" style="text-align:center;padding:40px;color:#8899aa;">暂无符合条件的个股</td></tr>';
+  tbody.innerHTML = html;
+  
+  // Update main table badges
+  STOCKS.forEach(stock => {
+    const r = analysisResults ? analysisResults.find(x => x.code === stock.code) : null;
+    if (r) {
+      const flowEl = document.getElementById(`flow-${stock.code}`);
+      const consEl = document.getElementById(`cons-${stock.code}`);
+      const badgeEl = document.getElementById(`badge-${stock.code}`);
+      
+      if (flowEl) flowEl.innerHTML = r.avg_main_net ? `<span class="${r.avg_main_net > 0 ? 'positive' : 'negative'}">${(r.avg_main_net / 10000).toFixed(0)}万</span>` : '-';
+      if (consEl) consEl.innerHTML = r.consecutive_days ? `${r.consecutive_days}日` : '-';
+      if (badgeEl) {
+        if (r.main_positive) badgeEl.innerHTML = '<span class="badge-ok">✅ 主力买入</span>';
+        else if (r.avg_main_net > 0) badgeEl.innerHTML = '<span class="badge-warn">📌 小幅流入</span>';
+        else badgeEl.innerHTML = '<span class="badge-none">❌ 流出</span>';
+      }
+    }
+  });
+}
+
+// ========== Analysis ==========
+function startAnalysis() {
+  const btn = document.getElementById('analyzeBtn');
+  const progressBar = document.getElementById('progressBar');
+  const progressFill = document.getElementById('progressFill');
+  const statusBar = document.getElementById('statusBar');
+  
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 分析中...';
+  progressBar.style.display = 'block';
+  statusBar.innerHTML = '<span class="spinner"></span> 初始化...';
+  
+  // Start analysis
+  fetch('/api/analyze')
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        statusBar.innerHTML = '❌ ' + data.error;
+        btn.disabled = false;
+        btn.innerHTML = '🚀 开始分析';
+        return;
+      }
+      
+      // Poll for progress
+      const pollInterval = setInterval(() => {
+        fetch('/api/analyze?status=1')
+          .then(r => r.json())
+          .then(state => {
+            progressFill.style.width = state.progress.pct + '%';
+            statusBar.innerHTML = `${state.progress.status}: ${state.progress.current} (${state.progress.pct}%)`;
+            
+            if (!state.running && state.done) {
+              clearInterval(pollInterval);
+              statusBar.innerHTML = '✅ 分析完成！';
+              
+              fetch('/api/results')
+                .then(r => r.json())
+                .then(data => {
+                  analysisResults = data.results || [];
+                  renderSelectedTable();
+                  
+                  btn.disabled = false;
+                  btn.innerHTML = '🚀 重新分析';
+                  progressBar.style.display = 'none';
+                  progressFill.style.width = '0%';
+                  
+                  // Switch to selected tab
+                  switchTab('selected');
+                });
+            }
+          });
+      }, 1000);
+    });
+}
+
+// ========== Filter ==========
+function applyFilter() {
+  if (!analysisResults) return;
+  
+  const industry = document.getElementById('industryFilter').value;
+  const sortBy = document.getElementById('sortSelect').value;
+  
+  let results = [...analysisResults];
+  if (industry) results = results.filter(r => r.industry === industry);
+  
+  const sortMap = {
+    'avg_main_net': (a, b) => b.avg_main_net - a.avg_main_net,
+    'total_main_net': (a, b) => b.total_main_net - a.total_main_net,
+    'consecutive': (a, b) => b.consecutive_days - a.consecutive_days,
+    'pct_chg': (a, b) => b.pct_chg - a.pct_chg,
+    'total_mv': (a, b) => b.total_mv - a.total_mv,
+  };
+  results.sort(sortMap[sortBy] || sortMap.avg_main_net);
+  renderSelectedTable();
+}
+
+// ========== Detail ==========
+function openDetail(code) {
+  const panel = document.getElementById('detailPanel');
+  const body = document.getElementById('detailBody');
+  panel.classList.add('open');
+  body.innerHTML = '<div style="text-align:center;padding:40px;color:#8899aa;"><span class="spinner"></span> 加载中...</div>';
+  
+  const stock = STOCKS.find(s => s.code === code);
+  document.getElementById('detailName').textContent = stock ? `${stock.name} (${code})` : code;
+  document.getElementById('detailSub').textContent = stock ? `${stock.industry} · 行业排名第${stock.rank}` : '';
+  
+  let analysisInfo = '';
+  if (analysisResults) {
+    const r = analysisResults.find(x => x.code === code);
+    if (r) {
+      const label = r.main_positive ? '✅ 主力连续净买入' : (r.avg_main_net > 0 ? '📌 小幅流入' : '❌ 主力流出');
+      analysisInfo = `<strong>${label}</strong> · 日均净流入: ${(r.avg_main_net/10000).toFixed(0)}万 · 连续${r.consecutive_days}日`;
+      document.getElementById('detailSub').textContent += ` · ${label}`;
+    }
+  }
+  
+  fetch(`/api/fundflow/${code}?days=6&bars=30`)
+    .then(r => r.json())
+    .then(data => {
+      let html = '';
+      
+      if (analysisInfo) {
+        html += `<div class="section-title">📊 资金流向概览</div>
+          <div style="padding:12px;background:#1a2a3a;border-radius:6px;margin-bottom:12px;">${analysisInfo}</div>
+          <div style="font-size:11px;color:#8899aa;margin-bottom:8px;">
+            行情: ${data.sources?.quote || '无'} | K线: ${data.sources?.bars || '无'} | 资金: ${data.sources?.fundflow || '无'}
+          </div>`;
+      }
+      
+      // Quote
+      if (data.quote) {
+        const q = data.quote;
+        const pct = q.pct_chg;
+        const pctStr = pct ? (pct > 0 ? '+' + pct.toFixed(2) + '%' : pct.toFixed(2) + '%') : '-';
+        html += `<div class="section-title">⚡ 实时行情</div>
+          <table style="width:100%;font-size:13px;">
+            <tr><td style="padding:4px 0;color:#8899aa;">最新价</td><td style="padding:4px 0;"><strong>${q.price || '-'}</strong></td>
+                <td style="padding:4px 0;color:#8899aa;">涨跌幅</td><td style="padding:4px 0;" class="${pct > 0 ? 'positive' : 'negative'}">${pctStr}</td></tr>
+            <tr><td style="padding:4px 0;color:#8899aa;">今开</td><td style="padding:4px 0;">${q.open || '-'}</td>
+                <td style="padding:4px 0;color:#8899aa;">昨收</td><td style="padding:4px 0;">${q.prev_close || '-'}</td></tr>
+            <tr><td style="padding:4px 0;color:#8899aa;">最高</td><td style="padding:4px 0;">${q.high || '-'}</td>
+                <td style="padding:4px 0;color:#8899aa;">最低</td><td style="padding:4px 0;">${q.low || '-'}</td></tr>
+            <tr><td style="padding:4px 0;color:#8899aa;">成交量</td><td style="padding:4px 0;">${q.volume ? (q.volume/10000).toFixed(0) + '万' : '-'}</td>
+                <td style="padding:4px 0;color:#8899aa;">总市值</td><td style="padding:4px 0;">${q.total_mv ? (q.total_mv/1e8).toFixed(1) + '亿' : '-'}</td></tr>
+          </table>`;
+      }
+      
+      // Fund flow detail
+      if (data.fundflow && data.fundflow.length) {
+        const flows = data.fundflow;
+        // Calculate consecutive
+        let cons = 0;
+        for (const f of flows) {
+          if (f.main_net > 0) cons++;
+          else break;
+        }
+        
+        html += `<div class="section-title">💰 主力资金流向（近${flows.length}个交易日）</div>
+          <div style="margin-bottom:12px;font-size:12px;color:#8899aa;">连续${cons}日净流入 · 统计口径: ≥20万元大单</div>`;
+        
+        for (const f of flows) {
+          const isIn = f.main_net > 0;
+          const pct = f.main_pct;
+          const totalCny = f.main_buy + f.main_sell;
+          const buyRatio = totalCny > 0 ? (f.main_buy / totalCny * 100) : 50;
+          
+          html += `<div class="flow-detail-item">
+            <div>
+              <div class="date">${f.date}</div>
+              <div style="font-size:11px;color:#667;">买:${(f.main_buy/10000).toFixed(0)}万 / 卖:${(f.main_sell/10000).toFixed(0)}万</div>
+            </div>
+            <div class="amount ${isIn ? 'positive' : 'negative'}">
+              ${isIn ? '↑' : '↓'} ${(Math.abs(f.main_net)/10000).toFixed(0)}万
+              <span style="font-size:11px;">(${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)</span>
+            </div>
+          </div>
+          <div class="flow-bar">
+            <div class="bar-track">
+              <div class="bar-fill-buy" style="width:${buyRatio}%"></div>
+            </div>
+          </div>`;
+        }
+        
+        // Breakdown
+        html += `<div class="section-title">📌 资金分类明细（最新交易日）</div>`;
+        const latest = flows[0];
+        html += `<table style="width:100%;font-size:12px;">
+          <tr style="color:#8899aa;"><th style="text-align:left;padding:4px;">分类</th><th style="text-align:right;padding:4px;">金额</th></tr>
+          <tr><td style="padding:4px;">🟢 超大单(≥50万)</td><td style="text-align:right;padding:4px;" class="${latest.sl_net > 0 ? 'positive' : 'negative'}">${(latest.sl_net/10000).toFixed(0)}万</td></tr>
+          <tr><td style="padding:4px;">🔵 大单(20-50万)</td><td style="text-align:right;padding:4px;" class="${latest.l_net > 0 ? 'positive' : 'negative'}">${(latest.l_net/10000).toFixed(0)}万</td></tr>
+          <tr><td style="padding:4px;">🟡 中单(5-20万)</td><td style="text-align:right;padding:4px;" class="${latest.m_net > 0 ? 'positive' : 'negative'}">${(latest.m_net/10000).toFixed(0)}万</td></tr>
+          <tr><td style="padding:4px;">⚪ 小单(&lt;5万)</td><td style="text-align:right;padding:4px;" class="${latest.s_net > 0 ? 'positive' : 'negative'}">${(latest.s_net/10000).toFixed(0)}万</td></tr>
+        </table>`;
+      } else {
+        html += `<div class="section-title">💰 主力资金流向</div>
+          <div style="padding:20px;text-align:center;color:#8899aa;">暂无资金流向数据（非交易日或数据不可用）</div>`;
+      }
+      
+      // Price bars (mini chart)
+      if (data.bars && data.bars.length) {
+        const bars = data.bars;
+        const maxClose = Math.max(...bars.map(b => b.close));
+        const minClose = Math.min(...bars.map(b => b.close));
+        const range = maxClose - minClose || 1;
+        
+        html += `<div class="section-title">📈 近${bars.length}日收盘价走势</div>
+          <div class="mini-chart">`;
+        for (const b of bars) {
+          const h = ((b.close - minClose) / range * 100);
+          const isUp = b.close >= (bars[bars.indexOf(b) + 1]?.close || b.close);
+          html += `<div class="bar ${isUp ? 'up' : 'down'}" style="height:${Math.max(h, 5)}%"></div>`;
+        }
+        html += `</div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:#8899aa;">
+            <span>${bars[bars.length-1]?.date || ''}</span>
+            <span>${bars[0]?.date || ''}</span>
+          </div>
+          <div style="margin-top:8px;font-size:11px;color:#8899aa;">
+            最高: ${maxClose.toFixed(2)} | 最低: ${minClose.toFixed(2)}
+          </div>`;
+      }
+      
+      body.innerHTML = html;
+    });
+  
+  // Close by clicking outside
+  document.addEventListener('click', function closeOutside(e) {
+    if (!panel.contains(e.target) && !e.target.closest('.clickable') && e.target !== panel) {
+      panel.classList.remove('open');
+      document.removeEventListener('click', closeOutside);
+    }
+  });
+}
+
+function closeDetail() {
+  document.getElementById('detailPanel').classList.remove('open');
+}
+
+// ========== Poll for analysis updates ==========
+setInterval(() => {
+  if (!analysisResults) return;
+  // Check if there are cached results
+  fetch('/api/results')
+    .then(r => r.json())
+    .then(data => {
+      if (data.results) {
+        analysisResults = data.results;
+        renderSelectedTable();
+      }
+    });
+}, 15000);
+</script>
+</body>
+</html>

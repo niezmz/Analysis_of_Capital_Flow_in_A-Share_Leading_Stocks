@@ -1,0 +1,4 @@
+flask>=3.0
+pandas>=2.0
+numpy>=1.24
+mootdx>=0.10
