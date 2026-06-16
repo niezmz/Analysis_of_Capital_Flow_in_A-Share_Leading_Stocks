@@ -10,10 +10,13 @@
   - 🥈 **腾讯行情**：实时行情批量获取，速度快
   - 🥉 **搜狐行情**：日 K 线历史数据备用
 - **主力资金分析**：统计超大单（≥50万）、大单（20-50万）的净买入/卖出
-- **连续净买入追踪**：自动计算连续主力净流入天数，筛选强势个股
+- **连续净买入追踪**：自动计算连续主力净流入天数，筛选强势个股（≥3天进入主力精选）
 - **Web 可视化界面**：深色主题，实时行情展示、资金流向图表、K 线走势
-- **多维度筛选排序**：按日均净流入、连续天数、涨跌幅、总市值等排序
-- **实时市值排名**：根据当前总市值动态重排各行业龙头 Top 3
+- **双 Tab 筛选排序**：「全部自选」和「主力精选」两个视图，共享行业筛选和多维度排序
+  - 全部自选 Tab：按龙头排名、涨跌幅、总市值排序，支持行业筛选
+  - 主力精选 Tab：按日均净流入、连续天数、涨跌幅、总市值排序
+- **持久化龙头排名**：按总市值重排各行业龙头 Top 3 后自动持久化到 `leader_ranking.json`，刷新页面或重启服务后排名不丢失
+- **数据源可视化**：每条数据带 `_source` 标记，前端实时显示当前使用的数据源
 
 ## 快速开始
 
@@ -44,13 +47,15 @@ bash start.sh 8888
 
 ```
 stock_analyzer/
-├── app.py              # Flask Web 应用主入口
-├── analyzer.py         # 数据分析引擎（三级数据源 + 资金流向分析）
-├── start.sh            # 启动脚本
-├── requirements.txt    # Python 依赖
+├── app.py                  # Flask Web 应用主入口（7 个 API 端点）
+├── analyzer.py             # 数据分析引擎（三级数据源 + 资金流向分析）
+├── start.sh                # 启动脚本
+├── requirements.txt        # Python 依赖
+├── .gitignore              # Git 忽略规则
+├── leader_ranking.json     # 持久化排名文件（自动生成，.gitignore 已排除）
 ├── templates/
-│   └── index.html      # 前端页面（Jinja2 模板 + 原生 JS）
-└── static/             # 静态资源目录
+│   └── index.html          # 前端页面（Jinja2 模板 + 原生 JS）
+└── static/                 # 静态资源目录
 ```
 
 ## 数据源说明
@@ -72,8 +77,8 @@ stock_analyzer/
 | `GET /api/fundflow/<code>` | 个股资金流向 + K 线（`?days=6&bars=20`） |
 | `GET /api/analyze` | 触发全量分析（异步后台执行） |
 | `GET /api/analyze?status=1` | 查询分析进度 |
-| `GET /api/results?sort=avg_main_net&min_days=3` | 获取分析结果 |
-| `GET /api/rerank_leaders` | 按总市值重排各行业龙头排名 |
+| `GET /api/results?sort=avg_main_net&min_days=3` | 获取分析结果（支持排序和行业筛选） |
+| `GET /api/rerank_leaders` | 按总市值重排各行业龙头排名（自动持久化） |
 | `GET /api/clear_cache` | 清除缓存 |
 
 ## 主力资金分析逻辑
@@ -85,7 +90,18 @@ stock_analyzer/
    - **中单**：5 万 ~ 20 万元
    - **小单**：<5 万元
 3. 超大单 + 大单 = **主力资金**，统计净流入/流出
-4. 计算连续主力净买入天数，筛选≥3 天的个股进入"主力精选"
+4. 计算连续主力净买入天数，筛选 ≥3 天的个股进入「主力精选」
+
+## 龙头排名持久化机制
+
+系统启动时从 `leader_ranking.json` 加载排名，若文件不存在则使用 `analyzer.py` 中的默认名单。当用户在前端点击「刷新龙头排名」时：
+
+1. 获取所有股票实时行情（含总市值）
+2. 在每个行业内按总市值降序重新排名
+3. 将新排名写入 `leader_ranking.json` 持久化
+4. 前端标记排名发生变化的股票（红色 ↑ 上升 / 绿色 ↓ 下降）
+
+`leader_ranking.json` 已加入 `.gitignore`，不会被提交到仓库。
 
 ## 依赖
 

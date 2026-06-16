@@ -1,4 +1,14 @@
+# A股行业龙头股主力资金分析系统 — Python 依赖
+#
+# 安装: pip install -r requirements.txt
+# 系统依赖: curl (用于 HTTP 数据获取，Linux/macOS 自带)
+
+# Web 框架
 flask>=3.0
+
+# 数据处理
 pandas>=2.0
 numpy>=1.24
+
+# 通达信 TCP 协议客户端（资金流向核心数据源）
 mootdx>=0.10

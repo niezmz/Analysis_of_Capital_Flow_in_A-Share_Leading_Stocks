@@ -20,6 +20,10 @@ from datetime import datetime, timedelta
 # ============================================
 # 行业龙头股列表
 # ============================================
+# 持久化排名文件 — 每次"刷新龙头排名"后覆盖写入
+# 下次启动/刷新页面时优先从此文件加载，不再回滚到默认顺序
+PERSISTENT_RANKING_FILE = os.path.join(os.path.dirname(__file__), 'leader_ranking.json')
+
 INDUSTRY_LEADERS = {
     '白酒': [('600519','贵州茅台',1), ('000858','五粮液',2), ('000568','泸州老窖',3)],
     '银行': [('601398','工商银行',1), ('601939','建设银行',2), ('600036','招商银行',3)],
@@ -52,7 +56,34 @@ INDUSTRY_LEADERS = {
 _cache = {'_ttl': 3600}  # 1 hour default TTL
 
 def build_stock_list(leaders_only=False):
-    """leaders_only=True 时只取每个行业第一名(龙头)，共27只"""
+    """
+    leaders_only=True 时只取每个行业第一名(龙头)，共27只
+    
+    优先加载持久化排名文件，如果存在则使用该排名。
+    这样页面上看到的永远是最近一次"刷新龙头排名"的结果，
+    而不是每次刷新都回滚到原始默认名单。
+    """
+    # 尝试加载持久化排名
+    if os.path.exists(PERSISTENT_RANKING_FILE):
+        try:
+            with open(PERSISTENT_RANKING_FILE, 'r', encoding='utf-8') as f:
+                saved = json.load(f)
+            stocks = []
+            for item in saved:
+                stocks.append({
+                    'industry': item['industry'],
+                    'code': item['code'],
+                    'name': item['name'],
+                    'rank': item['rank'],
+                })
+            if leaders_only:
+                stocks = [s for s in stocks if s['rank'] <= 1]
+            if stocks:
+                return stocks
+        except Exception:
+            pass  # 文件损坏等情况，回退到默认
+
+    # 默认名单
     stocks = []
     for industry, companies in INDUSTRY_LEADERS.items():
         for code, name, rank in companies:
@@ -375,6 +406,9 @@ def rerank_leaders_by_market_cap(quotes_dict):
     在每个行业内重新排序，生成新的龙头排名（Top 3）。
     quotes_dict: {code: quote_dict}, quote_dict 需含 total_mv
     返回: 新的 stock list (含 rank 字段)
+    
+    【持久化】每次重排后，自动将结果写入 PERSISTENT_RANKING_FILE，
+    这样下次页面加载时就用最新的排名，而不是默认名单。
     """
     stocks = build_stock_list()
 
@@ -403,5 +437,15 @@ def rerank_leaders_by_market_cap(quotes_dict):
                 'rank': new_rank,
                 'old_rank': old_rank,
             })
+
+    # ★★★ 持久化：写入文件，下次启动/刷新时自动使用此排名 ★★★
+    try:
+        # 只写行业、代码、名称、排名（不写 old_rank）
+        persist_data = [{'industry': s['industry'], 'code': s['code'], 'name': s['name'], 'rank': s['rank']}
+                        for s in new_stocks]
+        with open(PERSISTENT_RANKING_FILE, 'w', encoding='utf-8') as f:
+            json.dump(persist_data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"[WARN] 无法写入持久化排名文件: {e}")
 
     return new_stocks

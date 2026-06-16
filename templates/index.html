@@ -210,6 +210,7 @@
 const STOCKS = {{ stocks|tojson }};
 let analysisResults = null;
 let currentTab = 'list';
+let quotesData = null;   // 缓存最新行情，供主列表筛选排序用
 
 // ========== Init ==========
 let rerankHistory = null;
@@ -235,6 +236,8 @@ function switchTab(tab) {
   document.getElementById('tabList').style.display = tab === 'list' ? 'block' : 'none';
   document.getElementById('tabSelected').style.display = tab === 'selected' ? 'block' : 'none';
   document.querySelectorAll('.tab')[tab === 'list' ? 0 : 1].classList.add('active');
+  // 切换 tab 时重新应用当前筛选条件
+  applyFilter();
 }
 
 // ========== 刷新龙头排名 ==========
@@ -294,17 +297,16 @@ function fetchQuotes() {
   fetch('/api/quotes')
     .then(r => r.json())
     .then(data => {
-      renderTable(data.quotes);
+      quotesData = data.quotes;
       document.getElementById('updateTime').textContent = '更新时间: ' + data.time;
       document.getElementById('dataSourceIndicator').textContent = '行情源: ' + (data.source || '未知');
-      if (analysisResults) {
-        renderSelectedTable();
-      }
+      // 行情刷新后，走 applyFilter 渲染（保留当前筛选条件）
+      applyFilter();
     });
 }
 
 // ========== Render ==========
-function renderTable(quotes) {
+function renderTable(quotes, stocksOverride) {
   const tbody = document.getElementById('stockTableBody');
   
   const qMap = {};
@@ -316,14 +318,16 @@ function renderTable(quotes) {
     rerankHistory.before.forEach(s => { oldRankMap[s.code] = s.rank; });
   }
   
+  // 支持传入过滤后的股票列表
+  const displayStocks = stocksOverride || STOCKS;
   let html = '';
-  STOCKS.forEach((stock, i) => {
+  displayStocks.forEach((stock, i) => {
     const q = qMap[stock.code] || {};
     const price = q.price || '-';
     const pct = q.pct_chg;
     const pctStr = pct != null ? (pct > 0 ? '+' + pct.toFixed(2) : pct.toFixed(2)) : '-';
     const pctClass = pct > 0 ? 'price-up' : pct < 0 ? 'price-down' : '';
-    const mv = q.total_mv ? (q.total_mv / 1e8).toFixed(1) : '-';
+    const mv = q.total_mv ? q.total_mv.toFixed(1) : '-';
     const rankStar = stock.rank === 1 ? '<span class="rank-star">★</span>' : '';
     
     // 排名变动标记
@@ -352,14 +356,13 @@ function renderTable(quotes) {
   tbody.innerHTML = html;
 }
 
-function renderSelectedTable() {
+function renderSelectedTable(filteredResults) {
   const tbody = document.getElementById('selectedTableBody');
   const minDays = 3;
-  
-  // Filter by consecutive days >= 3
-  let selected = analysisResults.filter(r => r.main_positive);
-  if (!selected.length) {
-    // Show top 10 with positive inflow
+
+  // 如果传入了过滤排序后的结果，直接用它；否则默认筛选主力精选
+  let selected = filteredResults || analysisResults.filter(r => r.main_positive);
+  if (!filteredResults && !selected.length) {
     selected = analysisResults.filter(r => r.avg_main_net > 0).slice(0, 10);
   }
   
@@ -453,14 +456,13 @@ function startAnalysis() {
                 .then(r => r.json())
                 .then(data => {
                   analysisResults = data.results || [];
-                  renderSelectedTable();
-                  
+
                   btn.disabled = false;
                   btn.innerHTML = '🚀 重新分析';
                   progressBar.style.display = 'none';
                   progressFill.style.width = '0%';
                   
-                  // Switch to selected tab
+                  // 切换到主力精选 tab（自动触发 applyFilter 渲染）
                   switchTab('selected');
                 });
             }
@@ -469,25 +471,50 @@ function startAnalysis() {
     });
 }
 
-// ========== Filter ==========
+// ========== Filter & Sort (双Tab通用) ==========
 function applyFilter() {
-  if (!analysisResults) return;
-  
   const industry = document.getElementById('industryFilter').value;
   const sortBy = document.getElementById('sortSelect').value;
-  
-  let results = [...analysisResults];
-  if (industry) results = results.filter(r => r.industry === industry);
-  
-  const sortMap = {
-    'avg_main_net': (a, b) => b.avg_main_net - a.avg_main_net,
-    'total_main_net': (a, b) => b.total_main_net - a.total_main_net,
-    'consecutive': (a, b) => b.consecutive_days - a.consecutive_days,
-    'pct_chg': (a, b) => b.pct_chg - a.pct_chg,
-    'total_mv': (a, b) => b.total_mv - a.total_mv,
-  };
-  results.sort(sortMap[sortBy] || sortMap.avg_main_net);
-  renderSelectedTable();
+
+  if (currentTab === 'list') {
+    // --- 全部自选 Tab ---
+    if (!quotesData) { fetchQuotes(); return; }
+
+    let filtered = STOCKS;
+    if (industry) filtered = filtered.filter(s => s.industry === industry);
+
+    const qMap = {};
+    quotesData.forEach(q => { qMap[q.code] = q; });
+
+    const sortMap = {
+      'total_mv': (a, b) => (qMap[b.code]?.total_mv || 0) - (qMap[a.code]?.total_mv || 0),
+      'pct_chg': (a, b) => (qMap[b.code]?.pct_chg || 0) - (qMap[a.code]?.pct_chg || 0),
+      'avg_main_net': (a, b) => (qMap[b.code]?.pct_chg || 0) - (qMap[a.code]?.pct_chg || 0),
+      'total_main_net': (a, b) => (qMap[b.code]?.pct_chg || 0) - (qMap[a.code]?.pct_chg || 0),
+      'consecutive': (a, b) => a.rank - b.rank,
+    };
+    // 默认按龙头排名（rank 1→2→3）
+    const defaultSort = (a, b) => a.rank - b.rank;
+    filtered.sort(sortMap[sortBy] || defaultSort);
+
+    renderTable(quotesData, filtered);
+  } else {
+    // --- 主力精选 Tab ---
+    if (!analysisResults) return;
+
+    let results = [...analysisResults];
+    if (industry) results = results.filter(r => r.industry === industry);
+
+    const sortMap = {
+      'avg_main_net': (a, b) => b.avg_main_net - a.avg_main_net,
+      'total_main_net': (a, b) => b.total_main_net - a.total_main_net,
+      'consecutive': (a, b) => b.consecutive_days - a.consecutive_days,
+      'pct_chg': (a, b) => b.pct_chg - a.pct_chg,
+      'total_mv': (a, b) => b.total_mv - a.total_mv,
+    };
+    results.sort(sortMap[sortBy] || sortMap.avg_main_net);
+    renderSelectedTable(results);
+  }
 }
 
 // ========== Detail ==========
@@ -538,7 +565,7 @@ function openDetail(code) {
             <tr><td style="padding:4px 0;color:#8899aa;">最高</td><td style="padding:4px 0;">${q.high || '-'}</td>
                 <td style="padding:4px 0;color:#8899aa;">最低</td><td style="padding:4px 0;">${q.low || '-'}</td></tr>
             <tr><td style="padding:4px 0;color:#8899aa;">成交量</td><td style="padding:4px 0;">${q.volume ? (q.volume/10000).toFixed(0) + '万' : '-'}</td>
-                <td style="padding:4px 0;color:#8899aa;">总市值</td><td style="padding:4px 0;">${q.total_mv ? (q.total_mv/1e8).toFixed(1) + '亿' : '-'}</td></tr>
+                <td style="padding:4px 0;color:#8899aa;">总市值</td><td style="padding:4px 0;">${q.total_mv ? q.total_mv.toFixed(1) + '亿' : '-'}</td></tr>
           </table>`;
       }
       
@@ -636,13 +663,13 @@ function closeDetail() {
 // ========== Poll for analysis updates ==========
 setInterval(() => {
   if (!analysisResults) return;
-  // Check if there are cached results
   fetch('/api/results')
     .then(r => r.json())
     .then(data => {
       if (data.results) {
         analysisResults = data.results;
-        renderSelectedTable();
+        // 保留当前筛选条件重新渲染
+        applyFilter();
       }
     });
 }, 15000);
